@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMatch, throwDart, submitVisit, bustVisit, nextLeg, undoAction,
+import { createMatch, restartMatch, throwDart, submitVisit, bustVisit, nextLeg, undoAction,
   checkoutRoutes, minimumCheckoutDarts, hitValue, hitLabel } from './engine.js';
 
 function at(score, firstTo = 1) {
@@ -17,8 +17,23 @@ test('new match has two named players on 501 and validated match length', () => 
   assert.deepEqual(state.players.map(p => p.score), [501, 501]);
   assert.equal(state.active, 0);
   assert.equal(state.firstTo, 3);
-  assert.throws(() => createMatch(['Ada']));
+  assert.equal(state.startScore, 501);
+  for (const names of [[], ['Ada'], Array(7).fill('Spelare'), null]) assert.throws(() => createMatch(names));
   assert.throws(() => createMatch(undefined, 4));
+});
+
+test('match configuration supports 2–6 players and only 501, 701 or 1001', () => {
+  for (let count = 2; count <= 6; count++) {
+    const names = Array.from({ length: count }, (_, i) => `Spelare ${i + 1}`);
+    for (const startScore of [501, 701, 1001]) {
+      const state = createMatch(names, 2, startScore);
+      assert.equal(state.players.length, count);
+      assert.equal(state.startScore, startScore);
+      assert.equal(state.turn.start, startScore);
+      assert.ok(state.players.every(player => player.score === startScore));
+    }
+  }
+  for (const startScore of [301, 500, 0, '501', null, NaN]) assert.throws(() => createMatch(undefined, 1, startScore));
 });
 
 test('all dart segments have correct values and invalid segments are rejected', () => {
@@ -73,6 +88,26 @@ test('returned checkout routes cannot corrupt subsequent cached suggestions', ()
   assert.equal(checkoutRoutes(170)[0][0], 'T20');
 });
 
+test('checkout suggestions recompute from actual hits and remaining darts after a deviation', () => {
+  const state = throwDart(at(100), 'S20');
+  const score = state.players[state.active].score;
+  const dartsLeft = 3 - state.turn.hits.length;
+  assert.equal(score, 80);
+  assert.equal(dartsLeft, 2);
+  const routes = checkoutRoutes(score, dartsLeft);
+  assert.ok(routes.length > 0);
+  for (const route of routes) {
+    assert.ok(route.length <= 2);
+    let completed = state;
+    for (const code of route) completed = throwDart(completed, code);
+    assert.equal(completed.status, 'match-won');
+    assert.equal(completed.players[0].score, 0);
+  }
+  const high = throwDart(at(170), 'S20');
+  assert.equal(high.players[0].score, 150);
+  assert.deepEqual(checkoutRoutes(high.players[0].score, 3 - high.turn.hits.length), []);
+});
+
 test('three individual darts debit the active player and alternate the turn', () => {
   const initial = createMatch();
   const one = throwDart(initial, 'T20');
@@ -89,6 +124,38 @@ test('three individual darts debit the active player and alternate the turn', ()
   assert.equal(end.active, 1);
   assert.deepEqual(end.turn, { start: 501, hits: [] });
   assert.equal(end.history[0].score, 180);
+});
+
+test('visits and individual darts rotate through all 3–6 players and wrap to the first', () => {
+  for (let count = 3; count <= 6; count++) {
+    let state = createMatch(Array.from({ length: count }, (_, i) => `Spelare ${i + 1}`), 1, 701);
+    for (let turn = 0; turn < count * 2; turn++) {
+      const current = turn % count;
+      assert.equal(state.active, current);
+      if (turn % 2 === 0) state = submitVisit(state, 60);
+      else for (let dart = 0; dart < 3; dart++) state = throwDart(state, 'S20');
+      assert.equal(state.active, (current + 1) % count);
+      assert.equal(state.status, 'playing');
+    }
+    assert.ok(state.players.every(player => player.score === 581 && player.visits === 2));
+    assert.deepEqual(state.history.map(visit => visit.player), Array.from({ length: count * 2 }, (_, i) => i % count));
+  }
+});
+
+test('a bust in a multiplayer match keeps the match running and passes to the next player', () => {
+  let state = createMatch(['Ada', 'Bo', 'Cia'], 2, 1001);
+  state = submitVisit(state, 0);
+  state = submitVisit(state, 0);
+  state.players[2].score = 40;
+  state.turn.start = 40;
+  state = throwDart(state, 'S20');
+  state = throwDart(state, 'S20');
+  assert.equal(state.status, 'playing');
+  assert.equal(state.winner, null);
+  assert.equal(state.active, 0);
+  assert.equal(state.players[2].score, 40);
+  assert.equal(state.players[2].legs, 0);
+  assert.equal(state.history.at(-1).bust, true);
 });
 
 test('bust restores the full visit after earlier scoring, charges three darts, and switches player', () => {
@@ -188,6 +255,69 @@ test('leg starts alternate regardless of winner and match ends at the target', (
   assert.equal(state.status, 'match-won');
   assert.equal(state.players[0].legs, 2);
   assert.throws(() => nextLeg(state));
+});
+
+test('next leg rotates its starter across all players and restores 701 or 1001', () => {
+  for (const startScore of [701, 1001]) {
+    let state = createMatch(['Ada', 'Bo', 'Cia'], 5, startScore);
+    for (let leg = 1; leg <= 4; leg++) {
+      assert.equal(state.starter, (leg - 1) % 3);
+      // Let the player after the starter win, to make rotation independent of winner.
+      state = submitVisit(state, 0);
+      const winner = state.active;
+      state.players[winner].score = 40;
+      state.turn.start = 40;
+      state = throwDart(state, 'D20');
+      assert.equal(state.winner, winner);
+      assert.equal(state.status, 'leg-won');
+      const beforeNextLeg = structuredClone(state);
+      state = nextLeg(state);
+      assert.equal(state.startScore, startScore);
+      assert.equal(state.leg, leg + 1);
+      assert.equal(state.starter, leg % 3);
+      assert.equal(state.active, leg % 3);
+      assert.ok(state.players.every(player => player.score === startScore));
+      assert.deepEqual(state.turn, { start: startScore, hits: [] });
+      assert.deepEqual(undoAction(JSON.parse(JSON.stringify(state))), beforeNextLeg);
+    }
+  }
+});
+
+test('legacy saved 501 matches without startScore can continue and undo the next leg', () => {
+  let state = at(40, 2);
+  delete state.startScore;
+  state = throwDart(state, 'D20');
+  const beforeNextLeg = structuredClone(state);
+  state = nextLeg(state);
+  assert.equal(state.startScore, 501);
+  assert.ok(state.players.every(player => player.score === 501));
+  assert.equal(state.turn.start, 501);
+  assert.deepEqual(undoAction(state), beforeNextLeg);
+});
+
+test('restart preserves player names and match settings but clears all progress', () => {
+  for (const startScore of [501, 701, 1001]) {
+    const names = ['Ada', 'Bo', 'Cia', 'Dani'];
+    let state = createMatch(names, 3, startScore);
+    state = submitVisit(state, 180);
+    state.players[1].score = 40;
+    state.turn.start = 40;
+    state = throwDart(state, 'D20');
+    state = nextLeg(state);
+    state = throwDart(state, 'T20');
+    const beforeRestart = structuredClone(state);
+    const restarted = restartMatch(JSON.parse(JSON.stringify(state)));
+    assert.deepEqual(restarted, createMatch(names, 3, startScore));
+    assert.deepEqual(state, beforeRestart);
+    assert.equal(restarted.active, 0);
+    assert.equal(restarted.starter, 0);
+    assert.equal(restarted.history.length, 0);
+    assert.equal(restarted.undo.length, 0);
+    assert.ok(restarted.players.every(player => player.points === 0 && player.darts === 0 && player.legs === 0));
+  }
+  const legacy = createMatch(['Ada', 'Bo'], 2);
+  delete legacy.startScore;
+  assert.deepEqual(restartMatch(legacy), createMatch(['Ada', 'Bo'], 2, 501));
 });
 
 test('undo restores each dart, bust, finish and next-leg transition after JSON persistence', () => {

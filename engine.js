@@ -1,4 +1,4 @@
-/** Pure, serializable rules for a two-player 501 match. */
+/** Pure, serializable double-out rules for 2–6 players on 501, 701 or 1001. */
 const MAX_UNDO = 100;
 const DOUBLE_CODES = [...Array.from({ length: 20 }, (_, i) => `D${i + 1}`), 'D25'];
 const HIT_CODES = [
@@ -88,17 +88,23 @@ export function minimumCheckoutDarts(score) {
   return checkoutRoutes(score, 3, 1)[0]?.length ?? null;
 }
 
-export function createMatch(names = ['Spelare 1', 'Spelare 2'], firstTo = 1) {
-  if (!Array.isArray(names) || names.length !== 2) throw new Error('En match behöver två spelare.');
+export function createMatch(names = ['Spelare 1', 'Spelare 2'], firstTo = 1, startScore = 501) {
+  if (!Array.isArray(names) || names.length < 2 || names.length > 6) throw new Error('En match behöver 2–6 spelare.');
   if (![1, 2, 3, 5].includes(firstTo)) throw new Error('Välj först till 1, 2, 3 eller 5 leg.');
+  if (![501, 701, 1001].includes(startScore)) throw new Error('Välj startpoängen 501, 701 eller 1001.');
   return {
     players: names.map((name, i) => ({
       name: String(name ?? '').trim().slice(0, 30) || `Spelare ${i + 1}`,
-      score: 501, legs: 0, points: 0, darts: 0, best: 0, visits: 0,
+      score: startScore, legs: 0, points: 0, darts: 0, best: 0, visits: 0,
     })),
-    active: 0, starter: 0, leg: 1, firstTo, status: 'playing', winner: null,
-    turn: { start: 501, hits: [] }, history: [], undo: [],
+    active: 0, starter: 0, leg: 1, firstTo, startScore, status: 'playing', winner: null,
+    turn: { start: startScore, hits: [] }, history: [], undo: [],
   };
+}
+
+/** Start over with the same players and settings, clearing all match progress. */
+export function restartMatch(state) {
+  return createMatch(state.players.map(player => player.name), state.firstTo, state.startScore ?? 501);
 }
 
 function clone(value) { return JSON.parse(JSON.stringify(value)); }
@@ -135,7 +141,7 @@ function completeVisit(state, { total, darts, bust = false, finish = false }) {
     state.winner = playerIndex;
     state.status = player.legs >= state.firstTo ? 'match-won' : 'leg-won';
   } else {
-    state.active = 1 - playerIndex;
+    state.active = (playerIndex + 1) % state.players.length;
   }
   state.turn = { start: state.players[state.active].score, hits: [] };
   return state;
@@ -184,12 +190,13 @@ export function nextLeg(state) {
   if (state.status !== 'leg-won') throw new Error('Det finns ingen avslutad leg att fortsätta från.');
   const next = beginAction(state);
   next.leg++;
-  next.starter = 1 - next.starter;
+  next.starter = (next.starter + 1) % next.players.length;
   next.active = next.starter;
-  next.players.forEach(player => { player.score = 501; });
+  next.startScore = next.startScore ?? 501;
+  next.players.forEach(player => { player.score = next.startScore; });
   next.status = 'playing';
   next.winner = null;
-  next.turn = { start: 501, hits: [] };
+  next.turn = { start: next.startScore, hits: [] };
   return next;
 }
 
