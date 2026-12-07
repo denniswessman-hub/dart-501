@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101513">
+  <meta name="description" content="Spela 501 tillsammans. Svensk darttavla med poängräkning, smarta utgångsförslag och ett enkelt pil-för-pil-läge.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>DART 501 · Ditt nästa kast</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="DART 501 startsida"><span class="brand-mark" aria-hidden="true">◎</span> DART<span class="brand-number">501</span></a>
+      <div class="header-actions"><span class="local-badge"><span></span> Bara ni. Bara dart.</span><button class="icon-btn" id="help-button" aria-label="Spelregler och hjälp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.8 2.8 0 0 1 5.4 1c0 2-2.7 2-2.7 4M12 17v.1"/></svg></button><button class="text-btn" id="new-match">Ny match</button></div>
+    </header>
+    <main id="main">
+      <section id="welcome" class="welcome" aria-labelledby="welcome-title">
+        <div class="welcome-copy"><div class="eyebrow"><span class="tiny-line"></span> DIN TAVLA. ERT SPEL.</div><h1 id="welcome-title">Nästa kast.<br><span>Nästa seger.</span></h1><p>Två spelare. 501 poäng. Vi räknar och visar vägen till noll — ni står för kasten.</p><div class="feature-line"><span>Dubbel ut</span><span>Smarta utgångar</span><span>Ingen inloggning</span></div><div class="welcome-board" id="welcome-board" aria-hidden="true"></div></div>
+        <form id="setup-form" class="setup-card">
+          <div class="section-label">DAGS ATT SPELA</div><h2>Vilka står vid linjen?</h2><p class="muted">Spelare 1 börjar första leget.</p>
+          <label for="player-1">Spelare 1 <span class="player-dot lime"></span></label><input id="player-1" name="player1" maxlength="24" placeholder="Spelare 1" autocomplete="off">
+          <label for="player-2">Spelare 2 <span class="player-dot lavender"></span></label><input id="player-2" name="player2" maxlength="24" placeholder="Spelare 2" autocomplete="off">
+          <label for="first-to">Matchlängd</label><select id="first-to"><option value="1">Ett leg · snabbmatch</option><option value="2" selected>Först till 2 leg · bäst av 3</option><option value="3">Först till 3 leg · bäst av 5</option><option value="5">Först till 5 leg · bäst av 9</option></select>
+          <button type="submit" class="primary large">Starta match</button><p class="setup-note">Matchen sparas automatiskt på den här enheten.</p>
+        </form>
+      </section>
+      <section id="game" hidden aria-label="Pågående dartmatch">
+        <div class="game-heading"><div><div class="eyebrow">501 <span>/</span> DUBBEL UT</div><h1 id="turn-heading">Dags att kasta.</h1></div><span class="match-chip" id="leg-label">Leg 1 · först till 2</span></div>
+        <div class="game-layout">
+          <div class="game-main">
+            <section id="scoreboard" class="scoreboard" aria-label="Poängtavla"></section>
+            <section class="checkout-card" aria-label="Utgångsförslag"><div class="checkout-top"><span class="section-label"><span class="target-small">◎</span> VÄGEN TILL NOLL</span><button id="alternate-route" class="subtle-btn">Byt väg</button></div><div id="checkout-content"></div><p class="notation">T = trippel <span>·</span> D = dubbel <span>·</span> Bull = 50</p></section>
+            <section class="scoring-card" aria-label="Registrera poäng"><div class="scoring-toolbar"><div class="segmented" aria-label="Inmatningssätt"><button data-mode="total" class="selected" aria-pressed="true">Rundpoäng</button><button data-mode="dart" aria-pressed="false">Pil för pil</button></div><button id="undo-button" class="subtle-btn" aria-label="Ångra senaste inmatning"><span aria-hidden="true">↶</span> Ångra</button></div>
+              <div id="total-controls"><div class="score-input-row"><div><label for="visit-score">Poäng på tre pilar</label><span id="score-preview">0–180 poäng</span></div><input id="visit-score" type="text" inputmode="none" readonly placeholder="0" aria-label="Rundpoäng, 0 till 180" maxlength="3"></div><div class="quick-scores" aria-label="Vanliga rundpoäng"><button data-quick="26">26</button><button data-quick="41">41</button><button data-quick="60">60</button><button data-quick="100">100</button><button data-quick="140">140</button><button data-quick="180">180</button></div><div class="keypad"><button data-digit="1">1</button><button data-digit="2">2</button><button data-digit="3">3</button><button data-digit="4">4</button><button data-digit="5">5</button><button data-digit="6">6</button><button data-digit="7">7</button><button data-digit="8">8</button><button data-digit="9">9</button><button id="clear-score" class="muted-key" aria-label="Rensa inmatad poäng">C</button><button data-digit="0">0</button><button id="backspace" class="muted-key" aria-label="Ta bort sista siffran">⌫</button></div><button id="submit-score" class="primary score-submit">Registrera poäng</button></div>
+              <div id="dart-controls" hidden><div class="dart-status"><span id="dart-instruction">Vad träffade första pilen?</span><div id="dart-slots"></div></div><div class="multiplier" aria-label="Träfftyp"><button data-mult="S" class="selected" aria-pressed="true">Enkel</button><button data-mult="D" aria-pressed="false">Dubbel</button><button data-mult="T" aria-pressed="false">Trippel</button></div><div class="number-grid" id="number-grid"></div><div class="bull-buttons"><button data-hit="MISS">Miss <span>0</span></button><button data-hit="S25">Yttre bull <span>25</span></button><button data-hit="D25">Bull <span>50</span></button></div><p class="dart-hint">Registrera träffen. Utgången räknas om efter varje pil.</p></div>
+              <p id="input-error" class="input-error" role="alert" hidden></p>
+            </section>
+          </div>
+          <aside class="game-aside">
+            <section class="board-card"><div class="aside-heading"><h2>Hitta nästa träff</h2><span id="board-target" class="board-target">501</span></div><div id="dartboard" class="dartboard" role="img" aria-label="Darttavla. Föreslagen träff markeras när en utgång är möjlig."></div><p id="board-caption">Sikta högt. Varje poäng räknas.</p></section>
+            <section class="history-card"><div class="aside-heading"><h2>Senaste kasten</h2><span id="history-count">0 rundor</span></div><div id="history-list"></div></section>
+            <p class="save-note" id="save-note"><span></span> Matchen sparas på din enhet</p>
+          </aside>
+        </div>
+      </section>
+    </main>
+    <footer><span>DART 501</span><span>Lägg mobilen vid tavlan. Resten är ert.</span><button id="install-button" class="subtle-btn">Lägg till på hemskärmen</button></footer>
+  </div>
+  <dialog id="modal"><div class="modal-top"><span class="section-label" id="modal-eyebrow">DART 501</span><button id="close-modal" class="icon-btn" aria-label="Stäng dialog">×</button></div><div id="modal-content"></div></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <noscript><p class="noscript">Aktivera JavaScript i webbläsaren för att spela DART 501.</p></noscript>
+</body>
+</html>
